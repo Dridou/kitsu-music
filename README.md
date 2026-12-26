@@ -53,3 +53,7 @@ Tests : `npm test`
 - Si le bot est arrêté brutalement, ferme aussi la fenêtre YouTube Music avant de relancer.
 - Un bot Discord ne peut pas diffuser de vidéo.
 - Projet personnel, sans lien avec Discord, YouTube ou Mozilla. Respecte leurs conditions d'utilisation et les droits d'auteur : elles limitent la rediffusion.
+
+## Licence
+
+[MIT](LICENSE)
