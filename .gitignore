@@ -1,0 +1,8 @@
+node_modules/
+
+# Privé : connexion YouTube, token du bot, réglages perso
+profil-youtube-music/
+*.dpapi
+.env*
+config.json
+volume.json
