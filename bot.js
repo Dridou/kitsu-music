@@ -8,6 +8,8 @@ import {
 import { LiveBuffer, opusStream, setLevel } from './audio.js';
 import { openMusicWindow, PORT, powershell } from './musique.js';
 import { openTap } from './robinet.js';
+import { serveVolume } from './curseur.js';
+import { allowed } from './acces.js';
 import { SERVER, TOKEN_FILE } from './config.js';
 
 
@@ -105,7 +107,7 @@ async function ready(guild) {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
   // Seul le propriétaire du serveur commande, même si d'autres sont admins.
-  if (interaction.guildId !== SERVER || interaction.user.id !== interaction.guild.ownerId) {
+  if (!allowed(interaction, SERVER)) {
     await interaction.reply({ content: 'Seul le propriétaire du serveur peut lancer la musique 🎵', flags: MessageFlags.Ephemeral });
     return;
   }
@@ -152,3 +154,4 @@ const token = await powershell(
   `$s = ConvertTo-SecureString (Get-Content -Raw -LiteralPath $env:TOKEN_FILE).Trim()
    [Net.NetworkCredential]::new('', $s).Password`, { TOKEN_FILE });
 await client.login(token).catch((e) => { console.error('Connexion refusée :', e.message); process.exit(1); });
+serveVolume(PORT); // mon curseur YouTube Music, réglable depuis un autre programme du PC
