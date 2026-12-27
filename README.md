@@ -41,7 +41,7 @@ Le bot ouvre un Firefox avec son propre profil et s'y branche par WebDriver BiDi
 | `curseur.js` | Ton curseur YouTube Music, réglable depuis un autre programme du PC |
 | `diagnostic.js` | Montre les vocaux auxquels le bot a accès |
 
-Tests : `npm test`
+Tests : `npm test`. GitHub les lance à chaque changement, avec la recherche de secrets, CodeQL et l'audit des dépendances.
 
 ## Sécurité
 
