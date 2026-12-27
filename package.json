@@ -1,1 +1,1 @@
-{"name":"bot-musique","version":"1.0.0","private":true,"license":"MIT","type":"module","scripts":{"start":"node bot.js","test":"node --test"},"dependencies":{"@discordjs/voice":"0.19.2","discord.js":"^14.29.0","node":"^22.24.0","opusscript":"^0.0.8"}}
+{"name":"bot-musique","version":"1.0.0","private":true,"license":"MIT","type":"module","scripts":{"start":"node bot.js","test":"node --test"},"dependencies":{"@discordjs/voice":"0.19.2","discord.js":"^14.29.0","node":"^22.24.0","opusscript":"^0.1.1"}}
