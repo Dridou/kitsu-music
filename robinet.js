@@ -65,43 +65,97 @@ function pageTap(send, origin) {
   already();
 }
 
-/** Se branche sur le Firefox musique. onSound reçoit le PCM, onEnd est appelé si la fenêtre se ferme. */
-export async function openTap(port, onSound, onEnd, origin = 'https://music.youtube.com') {
-  const script = `(send) => (${pageTap})(send, ${JSON.stringify(origin)})`;
+const ORIGIN = 'https://music.youtube.com';
+
+/** Ouvre la connexion au Firefox musique (sans branchement encore), ou rend null s'il ne répond pas. */
+async function connect(port, tries, onEvent) {
   let socket;
-  for (let i = 0; ; i++) { // Firefox qui vient de s'ouvrir met quelques secondes à écouter
+  for (let i = 1; ; i++) { // Firefox qui vient de s'ouvrir met quelques secondes à écouter
     socket = new WebSocket(`ws://127.0.0.1:${port}/session`);
     if (await new Promise((ok) => { socket.onopen = () => ok(true); socket.onerror = () => ok(false); })) break;
-    if (i === 20) throw new Error('la fenêtre YouTube Music ne répond pas.');
+    if (i >= tries) return null;
     await new Promise((ok) => setTimeout(ok, 500));
   }
   const waiting = new Map();
-  let id = 0, stopped = false;
+  let id = 0;
   const call = (method, params) => new Promise((ok, no) => {
     waiting.set(++id, { ok, no });
     socket.send(JSON.stringify({ id, method, params }));
   });
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data);
-    if (m.type === 'event') {
-      if (m.method === 'script.message' && m.params.channel === 'son' && typeof m.params.data.value === 'string') onSound(Buffer.from(m.params.data.value, 'base64'));
-      return;
-    }
+    if (m.type === 'event') { onEvent?.(m); return; }
     const w = waiting.get(m.id);
     waiting.delete(m.id);
     if (m.type === 'success') w?.ok(m.result); else w?.no(new Error(`${m.error} : ${m.message}`));
   };
+  const drop = () => { for (const w of waiting.values()) w.no(new Error('fenêtre fermée')); waiting.clear(); };
+  return { socket, call, drop };
+}
+
+// Firefox n'accepte qu'un branchement à la fois : tout passe par celui du bot quand il diffuse,
+// sinon par un branchement court, et jamais deux ouvertures en même temps.
+let tapCall = null;
+let turn = Promise.resolve();
+const inTurn = (job) => {
+  const mine = turn.then(job);
+  turn = mine.catch(() => {});
+  return mine;
+};
+
+/**
+ * Exécute fn(...args) dans la page YouTube Music et rend son résultat (passé en JSON).
+ * Rend null si la page n'est pas ouverte ou si le branchement est pris par un autre programme.
+ */
+export function runInPage(port, fn, args = [], origin = ORIGIN) {
+  const script = `(json) => location.origin === ${JSON.stringify(origin)} ? JSON.stringify((${fn})(...JSON.parse(json)) ?? null) : 'null'`;
+  const run = async (call) => {
+    const { contexts } = await call('browsingContext.getTree', { maxDepth: 0 });
+    for (const c of contexts) {
+      if (!c.url.startsWith(origin)) continue;
+      const r = await call('script.callFunction', {
+        functionDeclaration: script, arguments: [{ type: 'string', value: JSON.stringify(args) }],
+        target: { context: c.context }, awaitPromise: false,
+      });
+      const value = r.type === 'success' && r.result.type === 'string' ? JSON.parse(r.result.value) : null;
+      if (value !== null) return value;
+    }
+    return null;
+  };
+  return inTurn(async () => {
+    if (tapCall) return run(tapCall);
+    const link = await connect(port, 1);
+    if (!link) return null;
+    link.socket.onclose = link.drop;
+    try {
+      await link.call('session.new', { capabilities: {} });
+      try { return await run(link.call); } finally { await link.call('session.end', {}).catch(() => {}); }
+    } catch { return null; } finally { link.socket.close(); }
+  });
+}
+
+/** Se branche sur le Firefox musique. onSound reçoit le PCM, onEnd est appelé si la fenêtre se ferme. */
+export async function openTap(port, onSound, onEnd, origin = ORIGIN) {
+  const script = `(send) => (${pageTap})(send, ${JSON.stringify(origin)})`;
+  const link = await connect(port, 21, (m) => {
+    if (m.method === 'script.message' && m.params.channel === 'son' && typeof m.params.data.value === 'string') onSound(Buffer.from(m.params.data.value, 'base64'));
+  });
+  if (!link) throw new Error('la fenêtre YouTube Music ne répond pas.');
+  const { socket, call } = link;
+  let stopped = false;
   socket.onclose = () => {
-    for (const w of waiting.values()) w.no(new Error('fenêtre fermée'));
+    link.drop();
+    if (tapCall === call) tapCall = null;
     if (!stopped) { stopped = true; onEnd('fenêtre fermée'); }
   };
   const channel = [{ type: 'channel', value: { channel: 'son' } }];
-  // Firefox n'accepte qu'un branchement, et garde celui d'un bot tué brutalement jusqu'à sa fermeture.
-  await call('session.new', { capabilities: {} }).catch(() => {
+  // Firefox garde le branchement d'un bot tué brutalement jusqu'à la fermeture de la fenêtre.
+  await inTurn(() => call('session.new', { capabilities: {} })).catch(() => {
     stopped = true;
     socket.close();
     throw new Error('ferme la fenêtre YouTube Music, puis retape /musique.');
   });
+  tapCall = call;
   await call('session.subscribe', { events: ['script.message'] });
   await call('script.addPreloadScript', { functionDeclaration: script, arguments: channel });
   const { contexts } = await call('browsingContext.getTree', { maxDepth: 0 });
@@ -112,7 +166,9 @@ export async function openTap(port, onSound, onEnd, origin = 'https://music.yout
     call,
     async close() {
       stopped = true;
-      await call('session.end', {}).catch(() => {});
+      if (tapCall === call) tapCall = null;
+      // Après un réglage en cours, pour ne pas lui retirer le branchement sous les pieds.
+      await inTurn(() => call('session.end', {})).catch(() => {});
       socket.close();
     },
   };

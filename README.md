@@ -38,6 +38,7 @@ Le bot ouvre un Firefox avec son propre profil et s'y branche par WebDriver BiDi
 | `robinet.js` | Prise du son dans la page |
 | `audio.js` | Volume, tampon, encodage Opus |
 | `musique.js` | Ouverture du Firefox musique |
+| `curseur.js` | Ton curseur YouTube Music, réglable depuis un autre programme du PC |
 | `diagnostic.js` | Montre les vocaux auxquels le bot a accès |
 
 Tests : `npm test`
@@ -47,6 +48,8 @@ Tests : `npm test`
 - Le token est chiffré par Windows (DPAPI) dans `token.dpapi` : seul ton compte, sur ce PC, peut le lire.
 - `token.dpapi`, `config.json` et `profil-youtube-music/` ne vont jamais dans git. **Ne partage jamais ce dernier dossier** : il contient ta connexion YouTube.
 - Tant que la fenêtre musique est ouverte, Firefox écoute sur le port local 18092, sans mot de passe. Il n'est pas joignable depuis le réseau, mais un programme lancé sur ton PC pourrait piloter cette fenêtre. N'y ouvre que YouTube Music.
+
+- Tant que le bot tourne, le tuyau local `\\.\pipe\KitsuMusic` accepte deux commandes : `GET` et `SET 0-100`. Il ne fait que lire et bouger le curseur de volume de la page YouTube Music.
 
 ## Limites
 
