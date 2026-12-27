@@ -2,8 +2,9 @@
 // le volume (ou le muet) de celui qui écoute ici ne peut donc pas toucher le stream.
 
 /** S'exécute dans la page. Envoie du PCM 16 bits stéréo 48 kHz en base64. */
-function pageTap(send, origin) {
-  if (window.top !== window || location.origin !== origin) return; // jamais sur un autre site
+function pageTap(send) {
+  // Jamais sur un autre site. (Écrit en toutes lettres : cette fonction part telle quelle dans la page.)
+  if (window.top !== window || location.origin !== 'https://music.youtube.com') return;
   // Déjà branché par un lancement précédent du bot : on change seulement de destinataire.
   if (window.robinetKitsu) { window.robinetKitsu.send = send; return; }
   const tap = window.robinetKitsu = { send };
@@ -107,12 +108,12 @@ const inTurn = (job) => {
  * Exécute fn(...args) dans la page YouTube Music et rend son résultat (passé en JSON).
  * Rend null si la page n'est pas ouverte ou si le branchement est pris par un autre programme.
  */
-export function runInPage(port, fn, args = [], origin = ORIGIN) {
-  const script = `(json) => location.origin === ${JSON.stringify(origin)} ? JSON.stringify((${fn})(...JSON.parse(json)) ?? null) : 'null'`;
+export function runInPage(port, fn, args = []) {
+  const script = `(json) => location.origin === 'https://music.youtube.com' ? JSON.stringify((${fn})(...JSON.parse(json)) ?? null) : 'null'`;
   const run = async (call) => {
     const { contexts } = await call('browsingContext.getTree', { maxDepth: 0 });
     for (const c of contexts) {
-      if (!c.url.startsWith(origin)) continue;
+      if (new URL(c.url).origin !== ORIGIN) continue; // l'adresse exacte, pas seulement son début
       const r = await call('script.callFunction', {
         functionDeclaration: script, arguments: [{ type: 'string', value: JSON.stringify(args) }],
         target: { context: c.context }, awaitPromise: false,
@@ -135,8 +136,8 @@ export function runInPage(port, fn, args = [], origin = ORIGIN) {
 }
 
 /** Se branche sur le Firefox musique. onSound reçoit le PCM, onEnd est appelé si la fenêtre se ferme. */
-export async function openTap(port, onSound, onEnd, origin = ORIGIN) {
-  const script = `(send) => (${pageTap})(send, ${JSON.stringify(origin)})`;
+export async function openTap(port, onSound, onEnd) {
+  const script = `(send) => (${pageTap})(send)`;
   const link = await connect(port, 21, (m) => {
     if (m.method === 'script.message' && m.params.channel === 'son' && typeof m.params.data.value === 'string') onSound(Buffer.from(m.params.data.value, 'base64'));
   });

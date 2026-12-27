@@ -46,16 +46,18 @@ test('SET 999 est ramené à 100, et la valeur passe comme une donnée, pas comm
     assert.equal(await answer('SET 999', 1), 'OK 10 0');
     const call = firefox.sent.find((m) => m.method === 'script.callFunction').params;
     assert.deepEqual(call.arguments, [{ type: 'string', value: '[100]' }]);
-    assert.match(call.functionDeclaration, /location\.origin === "https:\/\/music\.youtube\.com"/);
+    assert.match(call.functionDeclaration, /location\.origin === 'https:\/\/music\.youtube\.com'/);
   } finally { firefox.restore(); }
 });
 
 test('rien n\'est exécuté dans un autre site', async () => {
-  const firefox = fakeFirefox('https://example.com/?https://music.youtube.com');
-  try {
-    assert.equal(await runInPage(1, () => 1), null);
-    assert.ok(!firefox.sent.some((m) => m.method === 'script.callFunction'));
-  } finally { firefox.restore(); }
+  for (const url of ['https://example.com/?https://music.youtube.com', 'https://music.youtube.com.example.com/', 'https://music.youtube.com@example.com/', 'about:blank']) {
+    const firefox = fakeFirefox(url);
+    try {
+      assert.equal(await runInPage(1, () => 1), null, url);
+      assert.ok(!firefox.sent.some((m) => m.method === 'script.callFunction'), url);
+    } finally { firefox.restore(); }
+  }
 });
 
 test('le tuyau coupe un message trop long', async () => {
